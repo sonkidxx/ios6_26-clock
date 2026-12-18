@@ -6,7 +6,8 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -14,8 +15,19 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot clang llvm lld git unzip curl perl xz-utils bzip2 libncurses6
-          sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
+          sudo apt-get install -y \
+            fakeroot \
+            clang \
+            llvm \
+            lld \
+            git \
+            unzip \
+            curl \
+            perl \
+            xz-utils \
+            bzip2 \
+            libncurses5 \
+            libtinfo5
 
       - name: Install Theos, Toolchain and SDK
         run: |
@@ -23,14 +35,24 @@ jobs:
           THEOS_REPO="${GH}/theos/theos.git"
           SDKS_ZIP="${GH}/theos/sdks/archive/refs/heads/master.zip"
           TC_URL="${GH}/sbingner/llvm-project/releases/download/v10.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma"
-          git clone --recursive "$THEOS_REPO" $HOME/theos
-          mkdir -p $HOME/theos/sdks $HOME/theos/toolchain/linux/iphone
-          curl -L "$TC_URL" -o toolchain.tar.lzma
-          tar xf toolchain.tar.lzma -C $HOME/theos/toolchain/linux/iphone --strip-components=1
+
+          git clone --recursive "$THEOS_REPO" "$HOME/theos"
+
+          mkdir -p "$HOME/theos/sdks" "$HOME/theos/toolchain/linux/iphone"
+
+          curl -fL "$TC_URL" -o toolchain.tar.lzma
+
+          tar xf toolchain.tar.lzma \
+            -C "$HOME/theos/toolchain/linux/iphone" \
+            --strip-components=1
+
           rm toolchain.tar.lzma
-          curl -L "$SDKS_ZIP" -o sdks.zip
+
+          curl -fL "$SDKS_ZIP" -o sdks.zip
           unzip -q sdks.zip -d sdks_tmp
-          cp -r sdks_tmp/sdks-master/*.sdk $HOME/theos/sdks/
+
+          cp -r sdks_tmp/sdks-master/*.sdk "$HOME/theos/sdks/"
+
           rm -rf sdks.zip sdks_tmp
 
       - name: Build .deb package
@@ -44,3 +66,4 @@ jobs:
         with:
           name: tweak-deb
           path: packages/*.deb
+          if-no-files-found: error
