@@ -25,7 +25,7 @@ jobs:
           git clone --recursive "$THEOS_REPO" $HOME/theos
           mkdir -p $HOME/theos/sdks $HOME/theos/toolchain/linux/iphone
           curl -L "$TC_URL" -o toolchain.tar.lzma
-          tar xf toolchain.tar.lzma -C $HOME/theos/toolchain/linux/iphone
+          tar xf toolchain.tar.lzma -C $HOME/theos/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.lzma
           ls -la $HOME/theos/toolchain/linux/iphone/bin/
           curl -L "$SDKS_ZIP" -o sdks.zip
