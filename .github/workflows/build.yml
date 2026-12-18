@@ -20,18 +20,16 @@ jobs:
         run: |
           GH="https://github.com"
           THEOS_REPO="${GH}/theos/theos.git"
-          SDKS_ZIP="${GH}/Sn0wCooder/theos-sdks/archive/refs/heads/master.zip"
+          SDK_URL="${GH}/growtopiajaw/iPhoneOS-SDK/releases/download/v1/iPhoneOS6.1.sdk.tar.xz"
           TOOLCHAIN_URL="https://kabiroberai.com//toolchain//download.php?toolchain=ios-linux"
           git clone --recursive "$THEOS_REPO" $HOME/theos
           mkdir -p $HOME/theos/sdks $HOME/theos/toolchain/linux/iphone
           curl -L "$TOOLCHAIN_URL" -o toolchain.tar.gz
           tar xzf toolchain.tar.gz -C $HOME/theos/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.gz
-          curl -L "$SDKS_ZIP" -o sdks.zip
-          unzip -q sdks.zip -d sdks_tmp
-          SDK_PATH=$(find sdks_tmp -maxdepth 3 -name "iPhoneOS6.1.sdk" | head -n 1)
-          cp -r "$SDK_PATH" $HOME/theos/sdks/
-          rm -rf sdks.zip sdks_tmp
+          curl -L "$SDK_URL" -o sdk.tar.xz
+          tar xf sdk.tar.xz -C $HOME/theos/sdks/
+          rm sdk.tar.xz
           ls -la $HOME/theos/sdks/iPhoneOS6.1.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h
 
       - name: Build .deb package
