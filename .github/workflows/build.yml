@@ -14,18 +14,21 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot clang llvm lld git unzip curl
+          sudo apt-get install -y fakeroot clang llvm lld git unzip curl perl xz-utils
 
-      - name: Install Theos and iOS 6 SDK
+      - name: Install Theos, Toolchain and iOS 6 SDK
         run: |
           THEOS_REPO="https://github.com/theos/theos.git"
           SDKS_ZIP="https://github.com/theos/sdks/archive/refs/heads/master.zip"
           git clone --recursive "$THEOS_REPO" $HOME/theos
           mkdir -p $HOME/theos/sdks
           curl -L "$SDKS_ZIP" -o sdks.zip
-          unzip -q sdks.zip
-          mv sdks-master/iPhoneOS6.1.sdk $HOME/theos/sdks/
-          rm -rf sdks.zip sdks-master
+          unzip -q sdks.zip -d sdks_tmp
+          SDK_PATH=$(find sdks_tmp -maxdepth 3 -name "iPhoneOS6.1.sdk" | head -n 1)
+          echo "Found SDK at: $SDK_PATH"
+          cp -r "$SDK_PATH" $HOME/theos/sdks/
+          rm -rf sdks.zip sdks_tmp
+          bash $HOME/theos/bin/install-theos -t
 
       - name: Build .deb package
         env:
