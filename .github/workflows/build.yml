@@ -14,7 +14,8 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y fakeroot clang llvm lld git unzip curl perl xz-utils bzip2
+          sudo apt-get install -y fakeroot clang llvm lld git unzip curl perl xz-utils bzip2 libncurses6
+          sudo ln -sf /usr/lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5
 
       - name: Install Theos, Toolchain and SDK
         run: |
@@ -27,7 +28,6 @@ jobs:
           curl -L "$TC_URL" -o toolchain.tar.lzma
           tar xf toolchain.tar.lzma -C $HOME/theos/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.lzma
-          ls -la $HOME/theos/toolchain/linux/iphone/bin/
           curl -L "$SDKS_ZIP" -o sdks.zip
           unzip -q sdks.zip -d sdks_tmp
           cp -r sdks_tmp/sdks-master/*.sdk $HOME/theos/sdks/
