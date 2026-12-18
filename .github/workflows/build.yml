@@ -21,17 +21,17 @@ jobs:
           GH="https://github.com"
           THEOS_REPO="${GH}/theos/theos.git"
           SDKS_ZIP="${GH}/theos/sdks/archive/refs/heads/master.zip"
-          TOOLCHAIN_URL="https://kabiroberai.com//toolchain//download.php?toolchain=ios-linux"
+          TC_URL="${GH}/sbingner/llvm-project/releases/download/v10.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma"
           git clone --recursive "$THEOS_REPO" $HOME/theos
           mkdir -p $HOME/theos/sdks $HOME/theos/toolchain/linux/iphone
-          curl -L "$TOOLCHAIN_URL" -o toolchain.tar.gz
-          tar xzf toolchain.tar.gz -C $HOME/theos/toolchain/linux/iphone
-          rm toolchain.tar.gz
+          curl -L "$TC_URL" -o toolchain.tar.lzma
+          tar xf toolchain.tar.lzma -C $HOME/theos/toolchain/linux/iphone
+          rm toolchain.tar.lzma
+          ls -la $HOME/theos/toolchain/linux/iphone/bin/
           curl -L "$SDKS_ZIP" -o sdks.zip
           unzip -q sdks.zip -d sdks_tmp
           cp -r sdks_tmp/sdks-master/*.sdk $HOME/theos/sdks/
-          rm -rf sdks.zip sdks_tmpФ
-          ls -la $HOME/theos/sdks/
+          rm -rf sdks.zip sdks_tmp
 
       - name: Build .deb package
         env:
