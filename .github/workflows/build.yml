@@ -18,20 +18,21 @@ jobs:
 
       - name: Install Theos, Toolchain and iOS 6 SDK
         run: |
-          THEOS_REPO="https://github.com/theos/theos.git"
-          SDKS_ZIP="https://github.com/Sn0wCooder/theos-sdks/archive/refs/heads/master.zip"
-          TOOLCHAIN_URL="https://kabiroberai.com/toolchain/download.php?toolchain=ios-linux"
+          GH="https://github.com"
+          THEOS_REPO="${GH}//theos//theos.git"
+          SDKS_ZIP="${GH}//Sn0wCooder//theos-sdks//archive//refs//heads//master.zip"
+          TOOLCHAIN_URL="https://kabiroberai.com//toolchain//download.php?toolchain=ios-linux"
           git clone --recursive "$THEOS_REPO" $HOME/theos
-          mkdir -p $HOME/theos/sdks $HOME/theos/toolchain
+          mkdir -p $HOME/theos/sdks $HOME/theos/toolchain/linux/iphone
           curl -L "$TOOLCHAIN_URL" -o toolchain.tar.gz
-          tar xzf toolchain.tar.gz -C $HOME/theos/toolchain
+          tar xzf toolchain.tar.gz -C $HOME/theos/toolchain/linux/iphone --strip-components=1
           rm toolchain.tar.gz
           curl -L "$SDKS_ZIP" -o sdks.zip
           unzip -q sdks.zip -d sdks_tmp
           SDK_PATH=$(find sdks_tmp -maxdepth 3 -name "iPhoneOS6.1.sdk" | head -n 1)
-          echo "Found SDK at: $SDK_PATH"
           cp -r "$SDK_PATH" $HOME/theos/sdks/
           rm -rf sdks.zip sdks_tmp
+          ls -la $HOME/theos/sdks/iPhoneOS6.1.sdk/System/Library/Frameworks/Foundation.framework/Headers/Foundation.h
 
       - name: Build .deb package
         env:
