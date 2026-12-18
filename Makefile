@@ -1,5 +1,6 @@
 ARCHS = armv7
 TARGET = iphone:clang:6.1:6.0
+SYSROOT = $(THEOS)/sdks/iPhoneOS6.1.sdk
 
 include $(THEOS)/makefiles/common.mk
 
