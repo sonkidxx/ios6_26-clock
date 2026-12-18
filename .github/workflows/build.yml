@@ -19,16 +19,19 @@ jobs:
       - name: Install Theos, Toolchain and iOS 6 SDK
         run: |
           THEOS_REPO="https://github.com/theos/theos.git"
-          SDKS_ZIP="https://github.com/theos/sdks/archive/refs/heads/master.zip"
+          SDKS_ZIP="https://github.com/Sn0wCooder/theos-sdks/archive/refs/heads/master.zip"
+          TOOLCHAIN_URL="https://kabiroberai.com/toolchain/download.php?toolchain=ios-linux"
           git clone --recursive "$THEOS_REPO" $HOME/theos
-          mkdir -p $HOME/theos/sdks
+          mkdir -p $HOME/theos/sdks $HOME/theos/toolchain
+          curl -L "$TOOLCHAIN_URL" -o toolchain.tar.gz
+          tar xzf toolchain.tar.gz -C $HOME/theos/toolchain
+          rm toolchain.tar.gz
           curl -L "$SDKS_ZIP" -o sdks.zip
           unzip -q sdks.zip -d sdks_tmp
           SDK_PATH=$(find sdks_tmp -maxdepth 3 -name "iPhoneOS6.1.sdk" | head -n 1)
           echo "Found SDK at: $SDK_PATH"
           cp -r "$SDK_PATH" $HOME/theos/sdks/
           rm -rf sdks.zip sdks_tmp
-          bash $HOME/theos/bin/install-theos -t
 
       - name: Build .deb package
         env:
