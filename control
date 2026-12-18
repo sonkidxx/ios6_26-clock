@@ -1,0 +1,9 @@
+Package: com.sonkidxx.ios26clock
+Name: iOS26Clock
+Depends: mobilesubstrate
+Version: 0.0.1
+Architecture: iphoneos-arm
+Description: Giant stretched translucent lockscreen clock
+Maintainer: sonkidxx
+Author: sonkidxx
+Section: Tweaks
