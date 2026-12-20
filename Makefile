@@ -5,7 +5,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = iOS26Clock
 iOS26Clock_FILES = Tweak.xm
-iOS26Clock_FRAMEWORKS = UIKit CoreGraphics QuartzCore
+iOS26Clock_FRAMEWORKS = UIKit CoreGraphics QuartzCore CoreText
 iOS26Clock_CFLAGS = -marm -fno-optimize-sibling-calls
 
 include $(THEOS_MAKE_PATH)/tweak.mk
