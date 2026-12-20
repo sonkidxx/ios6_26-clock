@@ -298,6 +298,7 @@ static void iOS26Sweep(UIView *v, UIView *host, int depth) {
 	}
 }
 
+#if HIDE_SLIDER
 static void iOS26HideSliderIn(UIView *v, int depth) {
 	if (depth > 8) return;
 	for (UIView *s in v.subviews) {
@@ -310,6 +311,7 @@ static void iOS26HideSliderIn(UIView *v, int depth) {
 		iOS26HideSliderIn(s, depth + 1);
 	}
 }
+#endif
 
 static void iOS26HideBars(UIView *host) {
 	host.backgroundColor = [UIColor clearColor];
