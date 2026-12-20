@@ -2,17 +2,40 @@
 #import <QuartzCore/QuartzCore.h>
 
 // ---------- Настройки внешнего вида ----------
-#define CLOCK_FONT_SIZE   100.0f   // базовый размер шрифта до растяжки
-#define CLOCK_SCALE_X     1.15f    // растяжка по горизонтали
-#define CLOCK_SCALE_Y     2.50f    // растяжка по вертикали
-#define CLOCK_ALPHA       0.55f    // полупрозрачность цифр
-#define CLOCK_CENTER_Y    205.0f   // центр часов (координаты экрана, pt)
-#define DATE_CENTER_Y     36.0f    // центр даты (над часами)
-#define DATE_FONT_SIZE    17.0f
+#define CLOCK_FONT_SIZE   100.0f   // базовый размер шрифта
+#define CLOCK_SCALE_X     0.95f    // ширина цифр (меньше = уже)
+#define CLOCK_SCALE_Y     3.40f    // высота цифр (больше = выше)
+#define CLOCK_STROKE      4.0f     // толщина цифр (0 = без утолщения, 6 = очень жирно)
+#define CLOCK_ALPHA       0.60f    // прозрачность цифр
+#define CLOCK_CENTER_Y    205.0f   // центр часов по вертикали (pt)
+#define DATE_CENTER_Y     46.0f    // центр даты (над часами)
+#define DATE_FONT_SIZE    18.0f
+#define HIDE_BARS_MAX_Y   140.0f   // в этой верхней зоне прячем тёмные панели
+// ---------------------------------------------
 
 #define TAG_TIME 0x26C10C
 #define TAG_DATE 0x26C10D
-// ---------------------------------------------
+
+// Часы: атрибутная строка с обводкой для толщины
+static void iOS26SetClockText(UILabel *label, NSString *s) {
+	if ([[label.attributedText string] isEqualToString:s]) return;
+
+	NSMutableParagraphStyle *ps = [[[NSMutableParagraphStyle alloc] init] autorelease];
+	ps.alignment = NSTextAlignmentCenter;
+
+	NSMutableDictionary *attrs = [NSMutableDictionary dictionary];
+	[attrs setObject:label.font forKey:NSFontAttributeName];
+	[attrs setObject:[UIColor whiteColor] forKey:NSForegroundColorAttributeName];
+	[attrs setObject:ps forKey:NSParagraphStyleAttributeName];
+	if (CLOCK_STROKE > 0.0f) {
+		[attrs setObject:[NSNumber numberWithFloat:-CLOCK_STROKE] forKey:NSStrokeWidthAttributeName];
+		[attrs setObject:[UIColor whiteColor] forKey:NSStrokeColorAttributeName];
+	}
+
+	NSAttributedString *as = [[NSAttributedString alloc] initWithString:s attributes:attrs];
+	label.attributedText = as;
+	[as release];
+}
 
 static void iOS26Refresh(UILabel *timeLabel, UILabel *dateLabel) {
 	static NSDateFormatter *tf = nil;
@@ -23,16 +46,13 @@ static void iOS26Refresh(UILabel *timeLabel, UILabel *dateLabel) {
 	NSLocale *loc = [NSLocale currentLocale];
 	NSDate *now = [NSDate date];
 
-	// Время: системный формат (12/24ч), без AM/PM
 	NSString *tfmt = [NSDateFormatter dateFormatFromTemplate:@"jmm" options:0 locale:loc];
 	tfmt = [tfmt stringByReplacingOccurrencesOfString:@"a" withString:@""];
 	tfmt = [tfmt stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
 	[tf setLocale:loc];
 	[tf setDateFormat:tfmt];
-	NSString *t = [tf stringFromDate:now];
-	if (![timeLabel.text isEqualToString:t]) timeLabel.text = t;
+	iOS26SetClockText(timeLabel, [tf stringFromDate:now]);
 
-	// Дата: "Fri 8 Aug"
 	NSString *dfmt = [NSDateFormatter dateFormatFromTemplate:@"EEEdMMM" options:0 locale:loc];
 	[df setLocale:loc];
 	[df setDateFormat:dfmt];
@@ -65,66 +85,26 @@ static UILabel *iOS26MakeLabel(NSInteger tag, UIFont *font) {
 	return [l autorelease];
 }
 
-%hook SBAwayDateView
+// Убираем тёмные панели вокруг даты и часов
+static void iOS26HideBars(UIView *host) {
+	host.backgroundColor = [UIColor clearColor];
+	host.opaque = NO;
+	host.layer.contents = nil;
 
-- (void)layoutSubviews {
-	%orig;
+	UIView *parent = host.superview;
+	if (!parent) return;
 
-	UIView *host = (UIView *)self;
-	host.clipsToBounds = NO;
-
-	UILabel *timeLabel = (UILabel *)[host viewWithTag:TAG_TIME];
-	UILabel *dateLabel = (UILabel *)[host viewWithTag:TAG_DATE];
-
-	if (!timeLabel || !dateLabel) {
-		UIFont *tf = [UIFont fontWithName:@"HelveticaNeue-UltraLight" size:CLOCK_FONT_SIZE];
-		if (!tf) tf = [UIFont fontWithName:@"HelveticaNeue-Light" size:CLOCK_FONT_SIZE];
-		if (!tf) tf = [UIFont systemFontOfSize:CLOCK_FONT_SIZE];
-
-		UIFont *df = [UIFont fontWithName:@"HelveticaNeue-Light" size:DATE_FONT_SIZE];
-		if (!df) df = [UIFont systemFontOfSize:DATE_FONT_SIZE];
-
-		timeLabel = iOS26MakeLabel(TAG_TIME, tf);
-		dateLabel = iOS26MakeLabel(TAG_DATE, df);
-		[host addSubview:timeLabel];
-		[host addSubview:dateLabel];
-
-		iOS26Refresh(timeLabel, dateLabel);
-
-		[NSTimer scheduledTimerWithTimeInterval:1.0
-		                                 target:[iOS26Ticker class]
-		                               selector:@selector(tick:)
-		                               userInfo:[NSArray arrayWithObjects:timeLabel, dateLabel, nil]
-		                                repeats:YES];
+	static BOOL logged = NO;
+	if (!logged) {
+		logged = YES;
+		NSLog(@"[iOS26Clock] host=%@ frame=%@ parent=%@",
+		      NSStringFromClass([host class]), NSStringFromCGRect(host.frame),
+		      NSStringFromClass([parent class]));
+		for (UIView *s in parent.subviews)
+			NSLog(@"[iOS26Clock]   sibling %@ frame=%@", NSStringFromClass([s class]), NSStringFromCGRect(s.frame));
 	}
 
-	// Прячем оригинальные часы/дату
-	for (UIView *sub in host.subviews) {
-		if (sub.tag == TAG_TIME || sub.tag == TAG_DATE) continue;
-		sub.hidden = YES;
-		sub.alpha = 0.0f;
-	}
-
-	// Переводим экранные координаты в координаты host-вью
-	CGFloat w = [UIScreen mainScreen].bounds.size.width;
-	CGPoint origin = host.window ? [host convertPoint:CGPointZero toView:nil] : CGPointZero;
-	CGFloat localX = w / 2.0f - origin.x;
-
-	// Часы
-	timeLabel.transform = CGAffineTransformIdentity;
-	timeLabel.bounds = CGRectMake(0, 0, w / CLOCK_SCALE_X, CLOCK_FONT_SIZE * 1.25f);
-	timeLabel.center = CGPointMake(localX, CLOCK_CENTER_Y - origin.y);
-	timeLabel.alpha = CLOCK_ALPHA;
-	timeLabel.transform = CGAffineTransformMakeScale(CLOCK_SCALE_X, CLOCK_SCALE_Y);
-
-	// Дата
-	dateLabel.transform = CGAffineTransformIdentity;
-	dateLabel.bounds = CGRectMake(0, 0, w, 24.0f);
-	dateLabel.center = CGPointMake(localX, DATE_CENTER_Y - origin.y);
-	dateLabel.alpha = 0.9f;
-
-	[host bringSubviewToFront:timeLabel];
-	[host bringSubviewToFront:dateLabel];
-}
-
-%end
+	for (UIView *sib in parent.subviews) {
+		if (sib == host) continue;
+		CGRect f = sib.frame;
+		if (f.size.width >= 300.0f && f.size.height
