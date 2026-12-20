@@ -28,31 +28,31 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential fakeroot git curl perl rsync \
-            zlib1g-dev libxml2 libtinfo5 libncurses5 xz-utils unzip
+            zlib1g-dev libxml2 libtinfo5 libncurses5 xz-utils unzip libz3-dev
 
       - name: Install Theos
         run: git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
 
       - name: Install iOS toolchain for Linux
         run: |
-          curl -fL -o toolchain.tar.xz \
-            https://github.com/kabiroberai/swift-toolchain-linux/releases/download/v2.3.0/swift-5.8-ubuntu22.04.tar.xz
-          mkdir -p "$THEOS/toolchain"
-          tar -xf toolchain.tar.xz -C "$THEOS/toolchain"
-          if [ ! -x "$THEOS/toolchain/linux/iphone/bin/clang" ]; then
-            CLANG=$(find "$THEOS/toolchain" -type f -name clang -path "*/bin/*" | head -1)
-            ROOT=$(dirname "$(dirname "$CLANG")")
-            mkdir -p "$THEOS/toolchain/linux"
-            ln -sfn "$ROOT" "$THEOS/toolchain/linux/iphone"
-          fi
+          curl -fL -o toolchain.tar.lzma \
+            https://github.com/sbingner/llvm-project/releases/download/v10.0.0-2/linux-ios-arm64e-clang-toolchain.tar.lzma
+          TMP=$(mktemp -d)
+          tar --lzma -xf toolchain.tar.lzma -C "$TMP"
+          TOP=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)
+          echo "Toolchain top dir: $TOP"
+          mkdir -p "$THEOS/toolchain/linux/iphone"
+          mv "$TOP"/* "$THEOS/toolchain/linux/iphone/"
+          rm -rf toolchain.tar.lzma "$TMP"
           "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          ls "$THEOS/toolchain/linux/iphone/bin" | head -40
 
       - name: Install SDKs
         run: |
           git clone --depth=1 https://github.com/theos/sdks.git sdks-tmp
           mkdir -p "$THEOS/sdks"
           cp -R sdks-tmp/*.sdk "$THEOS/sdks/"
-          # Свой SDK 6.1 из репозитория (необязательно): iPhoneOS6.1.sdk.zip в корне
+          # Свой SDK 6.1 (необязательно): положите iPhoneOS6.1.sdk.zip в корень репозитория
           if [ -f iPhoneOS6.1.sdk.zip ]; then
             unzip -q iPhoneOS6.1.sdk.zip -d "$THEOS/sdks/"
             echo "Custom iPhoneOS6.1.sdk installed"
@@ -65,8 +65,6 @@ jobs:
           SDK=$(ls "$THEOS/sdks" | grep -E '^iPhoneOS[0-9.]+\.sdk$' | sed -E 's/iPhoneOS(.*)\.sdk/\1/' | sort -V | head -1)
           echo "Using SDK $SDK"
           echo "ver=$SDK" >> "$GITHUB_OUTPUT"
-          echo "--- armv7 в liblaunch.tbd (диагностика) ---"
-          grep -n -m3 armv7 "$THEOS/sdks/iPhoneOS$SDK.sdk/usr/lib/system/liblaunch.tbd" || echo "liblaunch.tbd: armv7 не найден или файла нет"
 
       - name: Build package
         shell: bash
