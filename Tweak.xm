@@ -59,7 +59,7 @@ static UILabel *iOS26MakeLabel(NSInteger tag, UIFont *font) {
 	l.tag = tag;
 	l.backgroundColor = [UIColor clearColor];
 	l.textColor = [UIColor whiteColor];
-	l.textAlignment = UITextAlignmentCenter; // iOS 6 SDK
+	l.textAlignment = NSTextAlignmentCenter;
 	l.font = font;
 	l.userInteractionEnabled = NO;
 	return [l autorelease];
