@@ -100,11 +100,85 @@ static void iOS26HideBars(UIView *host) {
 		NSLog(@"[iOS26Clock] host=%@ frame=%@ parent=%@",
 		      NSStringFromClass([host class]), NSStringFromCGRect(host.frame),
 		      NSStringFromClass([parent class]));
-		for (UIView *s in parent.subviews)
-			NSLog(@"[iOS26Clock]   sibling %@ frame=%@", NSStringFromClass([s class]), NSStringFromCGRect(s.frame));
+		for (UIView *s in parent.subviews) {
+			NSLog(@"[iOS26Clock]   sibling %@ frame=%@",
+			      NSStringFromClass([s class]), NSStringFromCGRect(s.frame));
+		}
 	}
 
 	for (UIView *sib in parent.subviews) {
 		if (sib == host) continue;
 		CGRect f = sib.frame;
-		if (f.size.width >= 300.0f && f.size.height
+		BOOL wide = (f.size.width >= 300.0f);
+		BOOL short_ = (HIDE_BARS_MAX_Y >= f.size.height);
+		BOOL top = (HIDE_BARS_MAX_Y >= CGRectGetMaxY(f));
+		if (wide && short_ && top) {
+			sib.hidden = YES;
+		}
+	}
+}
+
+%hook SBAwayDateView
+
+// Не рисуем собственный фон/панель вью
+- (void)drawRect:(CGRect)rect {
+}
+
+- (void)layoutSubviews {
+	%orig;
+
+	UIView *host = (UIView *)self;
+	host.clipsToBounds = NO;
+	iOS26HideBars(host);
+
+	UILabel *timeLabel = (UILabel *)[host viewWithTag:TAG_TIME];
+	UILabel *dateLabel = (UILabel *)[host viewWithTag:TAG_DATE];
+
+	if (!timeLabel || !dateLabel) {
+		UIFont *tf = [UIFont fontWithName:@"HelveticaNeue-Light" size:CLOCK_FONT_SIZE];
+		if (!tf) tf = [UIFont systemFontOfSize:CLOCK_FONT_SIZE];
+
+		UIFont *df = [UIFont fontWithName:@"HelveticaNeue-Light" size:DATE_FONT_SIZE];
+		if (!df) df = [UIFont systemFontOfSize:DATE_FONT_SIZE];
+
+		timeLabel = iOS26MakeLabel(TAG_TIME, tf);
+		dateLabel = iOS26MakeLabel(TAG_DATE, df);
+		[host addSubview:timeLabel];
+		[host addSubview:dateLabel];
+
+		iOS26Refresh(timeLabel, dateLabel);
+
+		[NSTimer scheduledTimerWithTimeInterval:1.0
+		                                 target:[iOS26Ticker class]
+		                               selector:@selector(tick:)
+		                               userInfo:[NSArray arrayWithObjects:timeLabel, dateLabel, nil]
+		                                repeats:YES];
+	}
+
+	// Прячем оригинальные часы и дату
+	for (UIView *sub in host.subviews) {
+		if (sub.tag == TAG_TIME || sub.tag == TAG_DATE) continue;
+		sub.hidden = YES;
+		sub.alpha = 0.0f;
+	}
+
+	CGFloat w = [UIScreen mainScreen].bounds.size.width;
+	CGPoint origin = host.window ? [host convertPoint:CGPointZero toView:nil] : CGPointZero;
+	CGFloat localX = w / 2.0f - origin.x;
+
+	timeLabel.transform = CGAffineTransformIdentity;
+	timeLabel.bounds = CGRectMake(0, 0, w / CLOCK_SCALE_X, CLOCK_FONT_SIZE * 1.25f);
+	timeLabel.center = CGPointMake(localX, CLOCK_CENTER_Y - origin.y);
+	timeLabel.alpha = CLOCK_ALPHA;
+	timeLabel.transform = CGAffineTransformMakeScale(CLOCK_SCALE_X, CLOCK_SCALE_Y);
+
+	dateLabel.transform = CGAffineTransformIdentity;
+	dateLabel.bounds = CGRectMake(0, 0, w, 24.0f);
+	dateLabel.center = CGPointMake(localX, DATE_CENTER_Y - origin.y);
+	dateLabel.alpha = 0.9f;
+
+	[host bringSubviewToFront:timeLabel];
+	[host bringSubviewToFront:dateLabel];
+}
+
+%end
