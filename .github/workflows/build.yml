@@ -40,12 +40,10 @@ jobs:
           TMP=$(mktemp -d)
           tar --lzma -xf toolchain.tar.lzma -C "$TMP"
           TOP=$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)
-          echo "Toolchain top dir: $TOP"
           mkdir -p "$THEOS/toolchain/linux/iphone"
           mv "$TOP"/* "$THEOS/toolchain/linux/iphone/"
           rm -rf toolchain.tar.lzma "$TMP"
           "$THEOS/toolchain/linux/iphone/bin/clang" --version
-          ls "$THEOS/toolchain/linux/iphone/bin" | head -40
 
       - name: Install SDKs
         run: |
@@ -65,6 +63,32 @@ jobs:
           SDK=$(ls "$THEOS/sdks" | grep -E '^iPhoneOS[0-9.]+\.sdk$' | sed -E 's/iPhoneOS(.*)\.sdk/\1/' | sort -V | head -1)
           echo "Using SDK $SDK"
           echo "ver=$SDK" >> "$GITHUB_OUTPUT"
+
+      - name: Fix liblaunch stub
+        run: |
+          SDKDIR="$THEOS/sdks/iPhoneOS${{ steps.sdk.outputs.ver }}.sdk/usr/lib/system"
+          F="$SDKDIR/liblaunch.tbd"
+          echo "--- файлы launch в $SDKDIR ---"
+          ls "$SDKDIR" | grep -i launch || echo "нет файлов launch"
+          echo "--- пример tbd (libkeymgr) ---"
+          head -12 "$SDKDIR/libkeymgr.tbd" || true
+          if [ ! -f "$F" ] || ! grep -q armv7 "$F"; then
+            echo "liblaunch.tbd отсутствует или без armv7, создаю заглушку"
+            [ -f "$F" ] && mv "$F" "$F.orig"
+            printf '%s\n' \
+              '---' \
+              'archs:                 [ armv7, armv7s, arm64 ]' \
+              'platform:              ios' \
+              'install-name:          /usr/lib/system/liblaunch.dylib' \
+              'current-version:       1' \
+              'compatibility-version: 1' \
+              'exports:' \
+              '  - archs:             [ armv7, armv7s, arm64 ]' \
+              '    symbols:           [ ]' \
+              '...' > "$F"
+          else
+            echo "liblaunch.tbd уже содержит armv7, заглушка не нужна"
+          fi
 
       - name: Build package
         shell: bash
