@@ -62,3 +62,32 @@ jobs:
 
       - name: Build package
         shell: bash
+        run: |
+          set -o pipefail
+          make clean || true
+          make package FINALPACKAGE=1 messages=yes \
+            TARGET="iphone:clang:${{ steps.sdk.outputs.ver }}:6.0" 2>&1 | tee build.log
+          ls -la packages
+
+      - name: Show log on failure
+        if: failure()
+        run: tail -n 100 build.log || true
+
+      - name: Upload artifact (запасной вариант)
+        uses: actions/upload-artifact@v4
+        with:
+          name: iOS26Clock-deb
+          path: packages/*.deb
+          if-no-files-found: error
+
+      - name: Publish to Releases
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes --repo "${{ github.repository }}" || true
+          gh release create latest packages/*.deb \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "iOS26Clock (latest build #${{ github.run_number }})" \
+            --notes "Автоматическая сборка из коммита ${{ github.sha }}"
