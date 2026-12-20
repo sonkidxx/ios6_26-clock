@@ -33,7 +33,17 @@ jobs:
             https://github.com/kabiroberai/swift-toolchain-linux/releases/download/v2.3.0/swift-5.8-ubuntu22.04.tar.xz
           mkdir -p "$THEOS/toolchain"
           tar -xf toolchain.tar.xz -C "$THEOS/toolchain"
-          ls "$THEOS/toolchain"
+
+          # Theos ожидает $THEOS/toolchain/linux/iphone/bin/clang
+          CLANG=$(find "$THEOS/toolchain" -type f -name clang -path "*/bin/*" | head -1)
+          echo "clang found: $CLANG"
+          if [ ! -x "$THEOS/toolchain/linux/iphone/bin/clang" ] && [ -n "$CLANG" ]; then
+            ROOT=$(dirname "$(dirname "$CLANG")")
+            mkdir -p "$THEOS/toolchain/linux"
+            ln -sfn "$ROOT" "$THEOS/toolchain/linux/iphone"
+          fi
+          ls -la "$THEOS/toolchain/linux/iphone/bin" | head -20
+          "$THEOS/toolchain/linux/iphone/bin/clang" --version
 
       - name: Install SDKs
         run: |
@@ -42,11 +52,10 @@ jobs:
           cp -R sdks-tmp/*.sdk "$THEOS/sdks/"
           ls "$THEOS/sdks"
 
-      - name: Pick SDK (lowest available that still supports armv7)
+      - name: Pick SDK
         id: sdk
         run: |
-          # Если iPhoneOS6.1.sdk нет, берём самый старый из доступных.
-          # Deployment target остаётся 6.0, твик всё равно поедет на iOS 6.
+          # Берём самый старый SDK: у него больше шансов собрать armv7
           SDK=$(ls "$THEOS/sdks" | grep -E '^iPhoneOS[0-9.]+\.sdk$' | sed -E 's/iPhoneOS(.*)\.sdk/\1/' | sort -V | head -1)
           echo "Using SDK $SDK"
           echo "ver=$SDK" >> "$GITHUB_OUTPUT"
@@ -54,11 +63,5 @@ jobs:
       - name: Build package
         run: |
           make clean || true
-          make package FINALPACKAGE=1 TARGET="iphone:clang:${{ steps.sdk.outputs.ver }}:6.0"
-
-      - name: Upload deb
-        uses: actions/upload-artifact@v4
-        with:
-          name: iOS26Clock-deb
-          path: packages/*.deb
-          if-no-files-found: error
+          make package FINALPACKAGE=1 messages=yes \
+            TARGET="iphone:clang:${{ steps.sdk.outputs.ver }}:6.0" 2>&1 | tee build.log
