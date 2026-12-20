@@ -1,36 +1,68 @@
 #import <UIKit/UIKit.h>
-#import <CoreGraphics/CoreGraphics.h>
-#import <objc/message.h>
+#import <QuartzCore/QuartzCore.h>
 
-// Подстройка внешнего вида
-#define CLOCK_FONT_SIZE   110.0f
-#define CLOCK_SCALE_X     1.15f
-#define CLOCK_SCALE_Y     2.60f
-#define CLOCK_ALPHA       0.55f
-#define CLOCK_CENTER_Y    205.0f
-#define DATE_CENTER_Y     30.0f
+// ---------- Настройки внешнего вида ----------
+#define CLOCK_FONT_SIZE   100.0f   // базовый размер шрифта до растяжки
+#define CLOCK_SCALE_X     1.15f    // растяжка по горизонтали
+#define CLOCK_SCALE_Y     2.50f    // растяжка по вертикали
+#define CLOCK_ALPHA       0.55f    // полупрозрачность цифр
+#define CLOCK_CENTER_Y    205.0f   // центр часов (координаты экрана, pt)
+#define DATE_CENTER_Y     36.0f    // центр даты (над часами)
+#define DATE_FONT_SIZE    17.0f
 
-static NSString *iOS26TextOf(UIView *v) {
-	if ([v respondsToSelector:@selector(text)]) {
-		id t = [v performSelector:@selector(text)];
-		if ([t isKindOfClass:[NSString class]]) return t;
-	}
-	return nil;
+#define TAG_TIME 0x26C10C
+#define TAG_DATE 0x26C10D
+// ---------------------------------------------
+
+static void iOS26Refresh(UILabel *timeLabel, UILabel *dateLabel) {
+	static NSDateFormatter *tf = nil;
+	static NSDateFormatter *df = nil;
+	if (!tf) tf = [[NSDateFormatter alloc] init];
+	if (!df) df = [[NSDateFormatter alloc] init];
+
+	NSLocale *loc = [NSLocale currentLocale];
+	NSDate *now = [NSDate date];
+
+	// Время: системный формат (12/24ч), без AM/PM
+	NSString *tfmt = [NSDateFormatter dateFormatFromTemplate:@"jmm" options:0 locale:loc];
+	tfmt = [tfmt stringByReplacingOccurrencesOfString:@"a" withString:@""];
+	tfmt = [tfmt stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+	[tf setLocale:loc];
+	[tf setDateFormat:tfmt];
+	NSString *t = [tf stringFromDate:now];
+	if (![timeLabel.text isEqualToString:t]) timeLabel.text = t;
+
+	// Дата: "Fri 8 Aug"
+	NSString *dfmt = [NSDateFormatter dateFormatFromTemplate:@"EEEdMMM" options:0 locale:loc];
+	[df setLocale:loc];
+	[df setDateFormat:dfmt];
+	NSString *d = [df stringFromDate:now];
+	if (![dateLabel.text isEqualToString:d]) dateLabel.text = d;
 }
 
-// Рекурсивно собираем все вью, у которых есть текст
-static void iOS26Collect(UIView *root, NSMutableArray *out, int depth) {
-	if (depth > 4) return;
-	for (UIView *sub in root.subviews) {
-		if (iOS26TextOf(sub).length > 0) [out addObject:sub];
-		iOS26Collect(sub, out, depth + 1);
-	}
-}
+@interface iOS26Ticker : NSObject
++ (void)tick:(NSTimer *)timer;
+@end
 
-static BOOL iOS26LooksLikeTime(NSString *s) {
-	return s.length >= 3 && s.length <= 8 &&
-	       [s rangeOfString:@":"].location != NSNotFound &&
-	       [s rangeOfString:@" "].location == NSNotFound;
+@implementation iOS26Ticker
++ (void)tick:(NSTimer *)timer {
+	NSArray *labels = [timer userInfo];
+	UILabel *t = [labels objectAtIndex:0];
+	UILabel *d = [labels objectAtIndex:1];
+	if (!t.superview) { [timer invalidate]; return; }
+	iOS26Refresh(t, d);
+}
+@end
+
+static UILabel *iOS26MakeLabel(NSInteger tag, UIFont *font) {
+	UILabel *l = [[UILabel alloc] initWithFrame:CGRectZero];
+	l.tag = tag;
+	l.backgroundColor = [UIColor clearColor];
+	l.textColor = [UIColor whiteColor];
+	l.textAlignment = UITextAlignmentCenter; // iOS 6 SDK
+	l.font = font;
+	l.userInteractionEnabled = NO;
+	return [l autorelease];
 }
 
 %hook SBAwayDateView
@@ -38,48 +70,61 @@ static BOOL iOS26LooksLikeTime(NSString *s) {
 - (void)layoutSubviews {
 	%orig;
 
-	UIView *selfView = (UIView *)self;
-	selfView.clipsToBounds = NO;
-	if (selfView.superview) {
-		selfView.superview.clipsToBounds = NO;
+	UIView *host = (UIView *)self;
+	host.clipsToBounds = NO;
+
+	UILabel *timeLabel = (UILabel *)[host viewWithTag:TAG_TIME];
+	UILabel *dateLabel = (UILabel *)[host viewWithTag:TAG_DATE];
+
+	if (!timeLabel || !dateLabel) {
+		UIFont *tf = [UIFont fontWithName:@"HelveticaNeue-UltraLight" size:CLOCK_FONT_SIZE];
+		if (!tf) tf = [UIFont fontWithName:@"HelveticaNeue-Light" size:CLOCK_FONT_SIZE];
+		if (!tf) tf = [UIFont systemFontOfSize:CLOCK_FONT_SIZE];
+
+		UIFont *df = [UIFont fontWithName:@"HelveticaNeue-Light" size:DATE_FONT_SIZE];
+		if (!df) df = [UIFont systemFontOfSize:DATE_FONT_SIZE];
+
+		timeLabel = iOS26MakeLabel(TAG_TIME, tf);
+		dateLabel = iOS26MakeLabel(TAG_DATE, df);
+		[host addSubview:timeLabel];
+		[host addSubview:dateLabel];
+
+		iOS26Refresh(timeLabel, dateLabel);
+
+		[NSTimer scheduledTimerWithTimeInterval:1.0
+		                                 target:[iOS26Ticker class]
+		                               selector:@selector(tick:)
+		                               userInfo:[NSArray arrayWithObjects:timeLabel, dateLabel, nil]
+		                                repeats:YES];
 	}
-	CGFloat w = selfView.bounds.size.width;
 
-	NSMutableArray *candidates = [NSMutableArray array];
-	iOS26Collect(selfView, candidates, 0);
-
-	for (UIView *v in candidates) {
-		NSString *text = iOS26TextOf(v);
-
-		if (iOS26LooksLikeTime(text)) {
-			// Часы: тонкий шрифт, растяжка по вертикали, полупрозрачность
-			v.transform = CGAffineTransformIdentity;
-
-			UIFont *font = [UIFont fontWithName:@"HelveticaNeue-UltraLight" size:CLOCK_FONT_SIZE];
-			if (!font) font = [UIFont fontWithName:@"HelveticaNeue-Light" size:CLOCK_FONT_SIZE];
-
-			if (font && [v respondsToSelector:@selector(setFont:)])
-				[v performSelector:@selector(setFont:) withObject:font];
-			if ([v respondsToSelector:@selector(setTextColor:)])
-				[v performSelector:@selector(setTextColor:) withObject:[UIColor whiteColor]];
-			if ([v respondsToSelector:@selector(setTextAlignment:)])
-				((void (*)(id, SEL, NSInteger))objc_msgSend)(v, @selector(setTextAlignment:), 1); // center
-			if ([v respondsToSelector:@selector(setShadowColor:)])
-				[v performSelector:@selector(setShadowColor:) withObject:nil];
-
-			v.bounds = CGRectMake(0, 0, w, CLOCK_FONT_SIZE * 1.2f);
-			v.center = CGPointMake(w / 2.0f, CLOCK_CENTER_Y);
-			v.alpha = CLOCK_ALPHA;
-			v.transform = CGAffineTransformMakeScale(CLOCK_SCALE_X, CLOCK_SCALE_Y);
-		} else {
-			// Дата: над часами
-			v.transform = CGAffineTransformIdentity;
-			v.bounds = CGRectMake(0, 0, w, 24.0f);
-			v.center = CGPointMake(w / 2.0f, DATE_CENTER_Y);
-			if ([v respondsToSelector:@selector(setTextAlignment:)])
-				((void (*)(id, SEL, NSInteger))objc_msgSend)(v, @selector(setTextAlignment:), 1);
-		}
+	// Прячем оригинальные часы/дату
+	for (UIView *sub in host.subviews) {
+		if (sub.tag == TAG_TIME || sub.tag == TAG_DATE) continue;
+		sub.hidden = YES;
+		sub.alpha = 0.0f;
 	}
+
+	// Переводим экранные координаты в координаты host-вью
+	CGFloat w = [UIScreen mainScreen].bounds.size.width;
+	CGPoint origin = host.window ? [host convertPoint:CGPointZero toView:nil] : CGPointZero;
+	CGFloat localX = w / 2.0f - origin.x;
+
+	// Часы
+	timeLabel.transform = CGAffineTransformIdentity;
+	timeLabel.bounds = CGRectMake(0, 0, w / CLOCK_SCALE_X, CLOCK_FONT_SIZE * 1.25f);
+	timeLabel.center = CGPointMake(localX, CLOCK_CENTER_Y - origin.y);
+	timeLabel.alpha = CLOCK_ALPHA;
+	timeLabel.transform = CGAffineTransformMakeScale(CLOCK_SCALE_X, CLOCK_SCALE_Y);
+
+	// Дата
+	dateLabel.transform = CGAffineTransformIdentity;
+	dateLabel.bounds = CGRectMake(0, 0, w, 24.0f);
+	dateLabel.center = CGPointMake(localX, DATE_CENTER_Y - origin.y);
+	dateLabel.alpha = 0.9f;
+
+	[host bringSubviewToFront:timeLabel];
+	[host bringSubviewToFront:dateLabel];
 }
 
 %end
