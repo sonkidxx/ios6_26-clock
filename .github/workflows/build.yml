@@ -52,6 +52,12 @@ jobs:
           git clone --depth=1 https://github.com/theos/sdks.git sdks-tmp
           mkdir -p "$THEOS/sdks"
           cp -R sdks-tmp/*.sdk "$THEOS/sdks/"
+          # Свой SDK 6.1 из репозитория (необязательно): iPhoneOS6.1.sdk.zip в корне
+          if [ -f iPhoneOS6.1.sdk.zip ]; then
+            unzip -q iPhoneOS6.1.sdk.zip -d "$THEOS/sdks/"
+            echo "Custom iPhoneOS6.1.sdk installed"
+          fi
+          ls "$THEOS/sdks"
 
       - name: Pick SDK
         id: sdk
@@ -59,6 +65,8 @@ jobs:
           SDK=$(ls "$THEOS/sdks" | grep -E '^iPhoneOS[0-9.]+\.sdk$' | sed -E 's/iPhoneOS(.*)\.sdk/\1/' | sort -V | head -1)
           echo "Using SDK $SDK"
           echo "ver=$SDK" >> "$GITHUB_OUTPUT"
+          echo "--- armv7 в liblaunch.tbd (диагностика) ---"
+          grep -n -m3 armv7 "$THEOS/sdks/iPhoneOS$SDK.sdk/usr/lib/system/liblaunch.tbd" || echo "liblaunch.tbd: armv7 не найден или файла нет"
 
       - name: Build package
         shell: bash
@@ -71,9 +79,9 @@ jobs:
 
       - name: Show log on failure
         if: failure()
-        run: tail -n 100 build.log || true
+        run: grep -n -B2 -A6 -E "error|ld:" build.log | head -120 || true
 
-      - name: Upload artifact (запасной вариант)
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: iOS26Clock-deb
